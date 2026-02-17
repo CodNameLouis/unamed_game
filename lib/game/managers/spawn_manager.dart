@@ -6,7 +6,7 @@ import '../../models/obstacle_type.dart';
 import '../components/obstacle.dart';
 import '../endless_runner_game.dart';
 
-class SpawnManager extends Component with HasGameRef<EndlessRunnerGame> {
+class SpawnManager extends Component with HasGameReference<EndlessRunnerGame> {
   
   final Random _random = Random();
   
@@ -18,7 +18,7 @@ class SpawnManager extends Component with HasGameRef<EndlessRunnerGame> {
   void update(double dt) {
     super.update(dt);
     
-    if (gameRef.isGameOver) return;
+    if (game.isGameOver) return;
     
     spawnTimer += dt;
     
@@ -35,7 +35,7 @@ class SpawnManager extends Component with HasGameRef<EndlessRunnerGame> {
     final randomType = types[_random.nextInt(types.length)];
     
     final obstacle = Obstacle(type: randomType);
-    gameRef.add(obstacle);
+    game.add(obstacle);
   }
 
   void _adjustDifficulty() {
@@ -45,8 +45,8 @@ class SpawnManager extends Component with HasGameRef<EndlessRunnerGame> {
     }
     
     // Aumenta a velocidade do jogo gradualmente
-    if (gameRef.gameSpeed < 500) {
-      gameRef.gameSpeed += 5;
+    if (game.gameSpeed < 500) {
+      game.gameSpeed += 5;
     }
   }
 }

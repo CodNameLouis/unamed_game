@@ -14,8 +14,15 @@ dependencies:
   flame: ^1.18.0
   flame_audio: ^2.10.2
   supabase_flutter: ^2.5.9
+  shared_preferences: ^2.2.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/

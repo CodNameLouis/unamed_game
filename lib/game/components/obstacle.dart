@@ -9,9 +9,8 @@ import '../../models/player_state.dart';
 import '../endless_runner_game.dart';
 import 'player.dart';
 
-class Obstacle extends PositionComponent 
-    with HasGameRef<EndlessRunnerGame>, CollisionCallbacks {
-  
+class Obstacle extends PositionComponent
+    with HasGameReference<EndlessRunnerGame>, CollisionCallbacks {
   final ObstacleType type;
   bool isDestroyed = false;
 
@@ -20,30 +19,30 @@ class Obstacle extends PositionComponent
   @override
   Future<void> onLoad() async {
     await super.onLoad();
-    
-    final groundY = gameRef.size.y - 100;
-    
+
+    final groundY = game.size.y - 100;
+
     // Define tamanho e posição baseado no tipo
     switch (type) {
       case ObstacleType.low:
         // Obstáculo baixo (tronco) - precisa pular
         size = Vector2(40, 40);
-        position = Vector2(gameRef.size.x + 50, groundY - size.y);
+        position = Vector2(game.size.x + 50, groundY - size.y);
         break;
-        
+
       case ObstacleType.high:
         // Obstáculo alto (galho) - precisa agachar
         size = Vector2(60, 30);
-        position = Vector2(gameRef.size.x + 50, groundY - 70);
+        position = Vector2(game.size.x + 50, groundY - 70);
         break;
-        
+
       case ObstacleType.enemy:
         // Inimigo - precisa atacar
         size = Vector2(45, 50);
-        position = Vector2(gameRef.size.x + 50, groundY - size.y);
+        position = Vector2(game.size.x + 50, groundY - size.y);
         break;
     }
-    
+
     // Adiciona hitbox para colisão
     add(RectangleHitbox());
   }
@@ -51,10 +50,10 @@ class Obstacle extends PositionComponent
   @override
   void render(Canvas canvas) {
     super.render(canvas);
-    
+
     Color color;
     String label;
-    
+
     switch (type) {
       case ObstacleType.low:
         color = const Color(0xFF8B4513); // Marrom (tronco)
@@ -69,13 +68,13 @@ class Obstacle extends PositionComponent
         label = '👾';
         break;
     }
-    
+
     // Desenha o obstáculo
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.x, size.y),
       Paint()..color = color,
     );
-    
+
     // Borda
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.x, size.y),
@@ -89,12 +88,12 @@ class Obstacle extends PositionComponent
   @override
   void update(double dt) {
     super.update(dt);
-    
+
     if (isDestroyed) return;
-    
+
     // Move para a esquerda
-    position.x -= gameRef.gameSpeed * dt;
-    
+    position.x -= game.gameSpeed * dt;
+
     // Remove se saiu da tela
     if (position.x < -size.x) {
       removeFromParent();
@@ -104,7 +103,7 @@ class Obstacle extends PositionComponent
   @override
   void onCollision(Set<Vector2> intersectionPoints, PositionComponent other) {
     super.onCollision(intersectionPoints, other);
-    
+
     if (other is Player && !isDestroyed) {
       _handlePlayerCollision(other);
     }
@@ -113,25 +112,28 @@ class Obstacle extends PositionComponent
   void _handlePlayerCollision(Player player) {
     switch (type) {
       case ObstacleType.low:
-        // Obstáculo baixo: seguro se estiver pulando
-        if (player.state != PlayerState.jumping && 
-            player.state != PlayerState.falling) {
+        // Obstáculo baixo: seguro se estiver pulando ou caindo
+        // ERRO ANTIGO: player.state
+        // CORREÇÃO:    player.current
+        if (player.current != PlayerState.jumping &&
+            player.current != PlayerState.falling) {
           player.takeDamage();
         }
         break;
-        
+
       case ObstacleType.high:
         // Obstáculo alto: seguro se estiver agachado
-        if (player.state != PlayerState.ducking) {
+        if (player.current != PlayerState.ducking) {
           player.takeDamage();
         }
         break;
-        
+
       case ObstacleType.enemy:
         // Inimigo: precisa atacar
+        // Obs: player.isAttacking continua funcionando pois é um getter que criamos
         if (player.isAttacking) {
           _destroy();
-          gameRef.score += 50; // Bônus por matar inimigo
+          game.score += 50;
         } else {
           player.takeDamage();
         }
@@ -141,7 +143,12 @@ class Obstacle extends PositionComponent
 
   void _destroy() {
     isDestroyed = true;
+
+    // Incrementa contador de inimigos mortos
+    if (type == ObstacleType.enemy) {
+      game.enemiesKilled++;
+    }
+
     removeFromParent();
-    // TODO: Adicionar efeito visual/sonoro
   }
 }

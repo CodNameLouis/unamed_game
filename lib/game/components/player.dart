@@ -1,182 +1,278 @@
+import 'dart:math'; // IMPORTANTE: Adicionei para o Random
+
 import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
-import 'package:flutter/material.dart';
 
 import '../../models/player_state.dart';
 import '../endless_runner_game.dart';
 
-class Player extends PositionComponent with HasGameRef<EndlessRunnerGame>, CollisionCallbacks {
-  
-  // Estado
-  PlayerState state = PlayerState.running;
-  
+class Player extends SpriteAnimationGroupComponent<PlayerState>
+    with HasGameReference<EndlessRunnerGame>, CollisionCallbacks {
   // Física
   double velocityY = 0;
   final double gravity = 1000;
   final double jumpForce = -460;
-  
-  // Define onde é o CHÃO REAL (coordenada Y da linha verde)
   double floorY = 0;
 
-  // Tamanhos
-  final Vector2 runningSize = Vector2(50, 80);
-  final Vector2 duckingSize = Vector2(50, 40);
-  
+  // Variáveis para o Ataque Aleatório
+  final Random _random = Random();
+  final List<SpriteAnimation> _attackAnimations = [];
+
   // Timers
   double attackTimer = 0;
   double hitTimer = 0;
   bool isInvincible = false;
+  // Tamanho normal (em pé)
+  final Vector2 spriteSize = Vector2(64, 64);
 
-  Player() : super(size: Vector2(50, 80));
+  // Tamanho agachado (mais baixo)
+  final Vector2 duckingSize = Vector2(
+    64,
+    32,
+  ); // Ajustei para 32 para ficar bem baixo
+
+  Player() : super(size: Vector2(64, 64));
 
   @override
   Future<void> onLoad() async {
-    await super.onLoad();
-    
-    // O chão começa 100 pixels antes do fim da tela
-    floorY = gameRef.size.y - 100;
-    
-    // Posiciona o player com os pés no chão
+    // --- 1. CARREGAR CORRIDA E PULO ---
+    // (Ajuste o amount/stepTime conforme seus arquivos reais)
+
+    final runSprite = await game.loadSprite('Run.png');
+
+    final runData = SpriteAnimationData.sequenced(
+      amount: 8, // Quantos frames tem seu run.png?
+      stepTime: 0.1,
+      textureSize: Vector2(
+        runSprite.originalSize.x / 8,
+        runSprite.originalSize.y,
+      ),
+    );
+    final runAnimation = SpriteAnimation.fromFrameData(
+      runSprite.image,
+      runData,
+    );
+
+    // --- CARREGAR AGACHAR (DUCK) ---
+    const int duckAmount = 3; // <--- SE TIVER MAIS FRAMES, ALTERE AQUI
+
+    final duckSprite = await game.loadSprite('duck.png');
+    final duckData = SpriteAnimationData.sequenced(
+      amount: duckAmount,
+      stepTime: 0.1,
+      textureSize: Vector2(
+        duckSprite.originalSize.x / duckAmount,
+        duckSprite.originalSize.y,
+      ),
+    );
+    final duckAnimation = SpriteAnimation.fromFrameData(
+      duckSprite.image,
+      duckData,
+    );
+
+    final jumpSprite = await game.loadSprite('Jump.png');
+    final jumpData = SpriteAnimationData.sequenced(
+      amount: 12, // Quantos frames tem seu jump.png?
+      stepTime: 0.1,
+      textureSize: Vector2(
+        jumpSprite.originalSize.x / 12,
+        jumpSprite.originalSize.y,
+      ),
+    );
+    final jumpAnimation = SpriteAnimation.fromFrameData(
+      jumpSprite.image,
+      jumpData,
+    );
+
+    // --- 2. CARREGAR OS 3 ATAQUES COM FRAMES DIFERENTES ---
+
+    // Lista de configuração: Nome do Arquivo + Quantidade de Frames
+    final attackConfigs = [
+      {'file': 'Attack_1.png', 'amount': 6},
+      {'file': 'Attack_2.png', 'amount': 4},
+      {'file': 'Attack_3.png', 'amount': 3},
+    ];
+
+    // Limpa a lista para garantir (opcional)
+    _attackAnimations.clear();
+
+    for (var config in attackConfigs) {
+      final fileName = config['file'] as String;
+      final amount =
+          config['amount'] as int; // Pega o número específico deste arquivo
+
+      final sprite = await game.loadSprite(fileName);
+
+      final data = SpriteAnimationData.sequenced(
+        amount: amount, // <--- Usa o número correto aqui!
+        stepTime: 0.08,
+        // E divide pelo número correto aqui também!
+        textureSize: Vector2(
+          sprite.originalSize.x / amount,
+          sprite.originalSize.y,
+        ),
+        loop: false,
+      );
+
+      _attackAnimations.add(SpriteAnimation.fromFrameData(sprite.image, data));
+    }
+
+    // --- 3. MAPEAMENTO INICIAL ---
+    animations = {
+      PlayerState.running: runAnimation,
+      PlayerState.jumping: jumpAnimation,
+      PlayerState.falling: jumpAnimation,
+      PlayerState.ducking: duckAnimation,
+      // Começa com o ataque 1 como padrão, mas vamos mudar isso dinamicamente
+      PlayerState.attacking: _attackAnimations[0],
+      PlayerState.hit: jumpAnimation, // Ideal: hurt.png
+      PlayerState.dead: jumpAnimation, // Ideal: dead.png
+    };
+
+    current = PlayerState.running;
+
+    // Configuração de Posição
+    floorY = game.size.y - 100;
     position = Vector2(100, floorY - size.y);
-    
-    add(RectangleHitbox());
+
+    // Hitbox (Ajuste conforme o desenho do samurai)
+    add(RectangleHitbox(position: Vector2(20, 10), size: Vector2(24, 54)));
+
+    await super.onLoad();
   }
 
   @override
   void update(double dt) {
     super.update(dt);
-    
-    if (state == PlayerState.dead) return;
-    
-    // --- 1. TIMERS ---
+
+    if (current == PlayerState.dead) return;
+
+    // Timers
     if (isInvincible) {
       hitTimer -= dt;
-      if (hitTimer <= 0) isInvincible = false;
-    }
-    
-    if (state == PlayerState.attacking) {
-      attackTimer -= dt;
-      if (attackTimer <= 0) {
-        state = PlayerState.running;
+      if (hitTimer <= 0) {
+        isInvincible = false;
+        opacity = 1.0;
+      } else {
+        opacity = (hitTimer * 10).toInt().isEven ? 0.5 : 1.0;
       }
     }
 
-    // --- 2. FÍSICA ---
-    // Aplica gravidade sempre
+    if (current == PlayerState.attacking) {
+      // Verifica se o TICKER da animação terminou
+      if (animationTicker?.done() == true) {
+        current = PlayerState.running;
+      }
+    }
+
+    // Física
     velocityY += gravity * dt;
     position.y += velocityY * dt;
 
-    // --- 3. COLISÃO COM O CHÃO (Baseado nos PÉS) ---
-    // Calcula onde estão os pés do player agora
+    // Colisão Chão
     double feetY = position.y + size.y;
 
-    // Se os pés passaram do chão...
     if (feetY >= floorY) {
-      // Ajusta a posição para ficar exatamente em cima do chão
       position.y = floorY - size.y;
       velocityY = 0;
-      
-      // Lógica de aterrissagem
-      if (state == PlayerState.jumping || state == PlayerState.falling) {
-        state = PlayerState.running;
+
+      if (current == PlayerState.jumping || current == PlayerState.falling) {
+        current = PlayerState.running;
       }
-      
-      // Recupera do hit
-      if (state == PlayerState.hit) {
-         Future.delayed(const Duration(milliseconds: 200), () {
-           if (state == PlayerState.hit) state = PlayerState.running;
-         });
+
+      if (current == PlayerState.hit) {
+        Future.delayed(const Duration(milliseconds: 200), () {
+          if (current == PlayerState.hit) current = PlayerState.running;
+        });
       }
     } else {
-      // ESTÁ NO AR
-      // Se estava pulando e começou a cair, muda para falling
-      if (state == PlayerState.jumping && velocityY > 0) {
-        state = PlayerState.falling;
+      if (current == PlayerState.jumping && velocityY > 0) {
+        current = PlayerState.falling;
       }
     }
   }
 
-  // Helper para saber se está no chão
-  bool get isOnGround => (position.y + size.y) >= floorY - 1; // margem de erro pequena
+  // --- MUDANÇA PRINCIPAL AQUI ---
+  void attack() {
+    if (isOnGround && current == PlayerState.running) {
+      // 1. Sorteia o ataque
+      final index = _random.nextInt(3);
+      final randomAttackAnim = _attackAnimations[index];
 
-  @override
-  void render(Canvas canvas) {
-    super.render(canvas);
-    
-    Color color;
-    switch (state) {
-      case PlayerState.running: color = Colors.blue; break;
-      case PlayerState.jumping: color = Colors.cyan; break;
-      case PlayerState.falling: color = Colors.cyan.shade700; break;
-      case PlayerState.ducking: color = Colors.indigo; break;
-      case PlayerState.attacking: color = Colors.orange; break;
-      case PlayerState.hit: color = Colors.red; break;
-      case PlayerState.dead: color = Colors.grey; break;
-    }
-    
-    if (isInvincible && (hitTimer * 10).toInt().isEven) {
-      color = color.withOpacity(0.5);
-    }
-    
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.x, size.y), Paint()..color = color);
-    
-    if (state == PlayerState.attacking) {
-      canvas.drawRect(
-        Rect.fromLTWH(size.x, size.y * 0.3, 40, 20), 
-        Paint()..color = Colors.yellow
+      // 2. CORREÇÃO DO ERRO:
+      // O mapa 'animations' é protegido (somente leitura).
+      // Precisamos criar uma CÓPIA dele que seja editável.
+      final newAnimationsMap = Map<PlayerState, SpriteAnimation>.of(
+        animations!,
       );
+
+      // 3. Atualiza o ataque nessa cópia
+      newAnimationsMap[PlayerState.attacking] = randomAttackAnim;
+
+      // 4. Devolve o mapa atualizado para o componente
+      animations = newAnimationsMap;
+
+      // 5. Muda o estado e reseta o ticker
+      current = PlayerState.attacking;
+      animationTicker?.reset();
     }
   }
 
-  // --- CONTROLES ---
+  // ... Resto dos métodos (jump, duck, etc) iguais ...
 
   void jump() {
-    if (isOnGround && state != PlayerState.ducking) {
-      state = PlayerState.jumping;
+    if (isOnGround && current != PlayerState.ducking) {
+      current = PlayerState.jumping;
       velocityY = jumpForce;
-      // Pequeno empurrão pra cima para sair do chão
-      position.y -= 2; 
+      position.y -= 2;
     }
   }
 
   void duck() {
-    if (isOnGround && state == PlayerState.running) {
-      state = PlayerState.ducking;
-      size = duckingSize;
-      // Ao mudar o tamanho, ajusta o Y para os pés continuarem no chão
+    // Só agacha se estiver no chão e correndo (ou parado)
+    if (isOnGround && current == PlayerState.running) {
+      // 1. Muda estado visual
+      current = PlayerState.ducking;
+
+      // 2. Diminui o tamanho físico (Hitbox diminui junto)
+      size = duckingSize; // Definido lá em cima como Vector2(64, 40)
+
+      // 3. Ajusta a posição Y
+      // Como o personagem ficou menor, precisamos "empurrá-lo" para baixo
+      // para que os pés continuem tocando o chão.
       position.y = floorY - duckingSize.y;
     }
   }
 
   void standUp() {
-    if (state == PlayerState.ducking) {
-      state = PlayerState.running;
-      size = runningSize;
-      // Ao levantar, ajusta o Y para crescer "para cima"
-      position.y = floorY - runningSize.y;
-    }
-  }
+    // Só levanta se estiver agachado
+    if (current == PlayerState.ducking) {
+      // 1. Muda estado visual
+      current = PlayerState.running;
 
-  void attack() {
-    if (isOnGround && state == PlayerState.running) {
-      state = PlayerState.attacking;
-      attackTimer = 0.3;
+      // 2. Restaura o tamanho original
+      size = spriteSize; // Definido lá em cima como Vector2(64, 64)
+
+      // 3. Ajusta a posição Y
+      // O personagem cresceu, então a posição Y (topo) sobe
+      position.y = floorY - spriteSize.y;
     }
   }
 
   void takeDamage() {
-    if (isInvincible || state == PlayerState.dead) return;
-    
-    gameRef.lives--;
-    if (gameRef.lives <= 0) {
-      state = PlayerState.dead;
-      gameRef.gameOver();
+    if (isInvincible || current == PlayerState.dead) return;
+
+    game.lives--;
+    if (game.lives <= 0) {
+      current = PlayerState.dead;
+      game.gameOver();
     } else {
       isInvincible = true;
       hitTimer = 1.0;
-      state = PlayerState.hit;
+      current = PlayerState.hit;
     }
   }
-  
-  bool get isAttacking => state == PlayerState.attacking;
+
+  bool get isOnGround => (position.y + size.y) >= floorY - 1;
+  bool get isAttacking => current == PlayerState.attacking;
 }

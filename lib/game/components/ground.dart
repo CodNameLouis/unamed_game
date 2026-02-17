@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../endless_runner_game.dart';
 
-class Ground extends PositionComponent with HasGameRef<EndlessRunnerGame> {
+class Ground extends PositionComponent with HasGameReference<EndlessRunnerGame> {
   
   Ground() : super();
 
@@ -12,8 +12,8 @@ class Ground extends PositionComponent with HasGameRef<EndlessRunnerGame> {
     await super.onLoad();
     
     // Posiciona na parte inferior da tela
-    size = Vector2(gameRef.size.x, 100);
-    position = Vector2(0, gameRef.size.y - 100);
+    size = Vector2(game.size.x, 100);
+    position = Vector2(0, game.size.y - 100);
   }
 
   @override

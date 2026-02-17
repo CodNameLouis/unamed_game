@@ -1,3 +1,5 @@
+import 'package:endless_runner/features/leaderboard/leaderboard_screen.dart';
+import 'package:endless_runner/features/settings/settings_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../game/game_screen.dart';
@@ -30,9 +32,9 @@ class HomeScreen extends StatelessWidget {
                   letterSpacing: 2,
                 ),
               ),
-              
+
               const SizedBox(height: 60),
-              
+
               // Botão Jogar
               _MenuButton(
                 text: '▶ JOGAR',
@@ -43,29 +45,33 @@ class HomeScreen extends StatelessWidget {
                   );
                 },
               ),
-              
+
               const SizedBox(height: 20),
-              
+
+              // Botão Ranking
               // Botão Ranking
               _MenuButton(
                 text: '🏆 RANKING',
                 onPressed: () {
-                  // TODO: Implementar LeaderboardScreen
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Em breve!')),
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const LeaderboardScreen(),
+                    ),
                   );
                 },
               ),
-              
+
               const SizedBox(height: 20),
-              
+
+              // Botão Configurações
               // Botão Configurações
               _MenuButton(
                 text: '⚙️ CONFIGURAÇÕES',
                 onPressed: () {
-                  // TODO: Implementar SettingsScreen
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Em breve!')),
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
                   );
                 },
               ),
@@ -81,10 +87,7 @@ class _MenuButton extends StatelessWidget {
   final String text;
   final VoidCallback onPressed;
 
-  const _MenuButton({
-    required this.text,
-    required this.onPressed,
-  });
+  const _MenuButton({required this.text, required this.onPressed});
 
   @override
   Widget build(BuildContext context) {
@@ -96,9 +99,7 @@ class _MenuButton extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.deepPurple,
           foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
         child: Text(
           text,
